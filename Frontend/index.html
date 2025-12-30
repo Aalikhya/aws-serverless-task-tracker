@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notion Task Workspace</title>
+  <style>
+    :root {
+      --notion-bg: #ffffff;
+      --notion-text: #37352f;
+      --notion-light-gray: #f1f1f0;
+      --notion-border: rgba(55, 53, 47, 0.16);
+      --notion-blue: #2383e2;
+      --notion-red: #eb5757;
+      --notion-green: #0b6e4f;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      background-color: var(--notion-bg);
+      color: var(--notion-text);
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    .container { width: 100%; max-width: 700px; padding: 60px 40px; animation: fadeIn 0.4s ease; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    /* --- PROGRESS SECTION --- */
+    .progress-container { margin-bottom: 30px; background: #f7f7f5; padding: 24px; border-radius: 12px; border: 1px solid var(--notion-border); }
+    .progress-label { font-size: 13px; font-weight: 600; color: var(--notion-text); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .progress-bar { height: 10px; background: #e9e9e7; border-radius: 20px; overflow: hidden; }
+    #progressFill { height: 100%; background: var(--notion-blue); width: 0%; transition: width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .all-done #progressFill { background: var(--notion-green); }
+
+    h1 { font-size: 36px; font-weight: 700; margin-bottom: 8px; letter-spacing: -0.5px; }
+    .subtitle { color: rgba(55, 53, 47, 0.6); margin-bottom: 30px; border-bottom: 1px solid var(--notion-border); padding-bottom: 20px; font-size: 16px; }
+
+    /* --- INPUTS --- */
+    .input-group { display: flex; gap: 10px; margin-bottom: 25px; }
+    input#taskInput { flex: 1; padding: 12px 16px; border: 1px solid var(--notion-border); border-radius: 6px; font-size: 15px; outline-color: var(--notion-blue); background: #fafafa; }
+    .btn { cursor: pointer; border: 1px solid var(--notion-border); background: white; padding: 10px 20px; border-radius: 6px; font-size: 14px; font-weight: 500; transition: all 0.2s; }
+    .btn-primary { background: var(--notion-blue); color: white; border: none; }
+
+    /* --- TASK ROW --- */
+    .task-row { display: flex; align-items: center; padding: 14px 10px; border-radius: 8px; transition: background 0.1s; margin-bottom: 2px; }
+    .task-row:hover { background: var(--notion-light-gray); }
+    .checkbox-wrapper { margin-right: 14px; cursor: pointer; display: flex; align-items: center; }
+    .notion-check { width: 20px; height: 20px; border: 2px solid #d3d3d3; border-radius: 4px; display: inline-block; position: relative; background: white; }
+    .completed .notion-check { background: var(--notion-blue); border-color: var(--notion-blue); }
+    .completed .notion-check::after { content: '✓'; color: white; font-size: 14px; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+    .task-content { flex: 1; font-size: 16px; color: var(--notion-text); cursor: pointer; }
+    .completed .task-content { text-decoration: line-through; color: #a0a09e; }
+    .actions { opacity: 0; }
+    .task-row:hover .actions { opacity: 1; }
+    .delete-btn { color: var(--notion-red); background: none; border: none; cursor: pointer; font-size: 13px; font-weight: 500; }
+
+    /* --- NOTIFICATIONS --- */
+    #message {
+      position: fixed; 
+      bottom: 30px; 
+      left: 50%; 
+      transform: translateX(-50%);
+      padding: 12px 24px; 
+      background: #2f2f2f; 
+      color: white; 
+      border-radius: 8px;
+      display: none; 
+      box-shadow: 0 8px 24px rgba(0,0,0,0.2); 
+      z-index: 1000;
+      font-size: 14px;
+      animation: slideUp 0.3s ease-out;
+    }
+    @keyframes slideUp { from { bottom: 0; opacity: 0; } to { bottom: 30px; opacity: 1; } }
+
+    #cleanup-container { margin-top: 20px; text-align: right; display: none; }
+    .btn-ghost { color: var(--notion-blue); border: none; font-size: 13px; background: transparent; cursor: pointer; }
+    .btn-ghost:hover { text-decoration: underline; }
+
+    #dashboard, #loginPage { display: none; }
+  </style>
+</head>
+<body>
+
+<div class="container" id="loginPage">
+  <h1>🏔️ Peak Productivity</h1>
+  <p class="subtitle">Organize your thoughts, tasks, and week ahead.</p>
+  <button class="btn btn-primary" style="width: 100%; padding: 15px;" onclick="login()">Enter Workspace(login through cognito)</button>
+</div>
+
+<div class="container" id="dashboard">
+  <h1>📅 My Week</h1>
+  <p class="subtitle">Focus on your main goals. Progress updates automatically.</p>
+
+  <div class="progress-container" id="progressBox">
+    <div class="progress-label">
+      <span id="progressTitle">Weekly Progress</span>
+      <span id="progressText">0%</span>
+    </div>
+    <div class="progress-bar"><div id="progressFill"></div></div>
+  </div>
+
+  <div class="input-group">
+    <input type="text" id="taskInput" placeholder="Add a new goal..." onkeypress="if(event.key==='Enter') addTask()" />
+    <button class="btn btn-primary" onclick="addTask()">Add</button>
+  </div>
+
+  <div id="taskList"></div>
+
+  <div id="cleanup-container">
+    <button class="btn btn-ghost" onclick="clearCompleted()">Clear Finished Tasks</button>
+  </div>
+
+  <div style="margin-top: 60px; padding-top: 20px; border-top: 1px solid #eee;">
+    <button class="btn" style="color: #888;" onclick="logout()">Logout</button>
+  </div>
+</div>
+
+<div id="message"></div>
+
+<script>
+const domain = "ap-south-1vdm0xwwlx.auth.ap-south-1.amazoncognito.com";
+const clientId = "2epckimnog492496ucc01nquft";
+const redirectUri = "https://d1bug3wqj3xa6v.cloudfront.net/";
+const API_URL = "https://8p47pkrgne.execute-api.ap-south-1.amazonaws.com/production/tasks"; 
+
+let completedTasks = JSON.parse(localStorage.getItem('completed_ids') || '[]');
+
+function login() { window.location.href = `https://${domain}/login?client_id=${clientId}&response_type=token&scope=email+openid&redirect_uri=${redirectUri}`; }
+function logout() { localStorage.removeItem("id_token"); window.location.href = `https://${domain}/logout?client_id=${clientId}&logout_uri=${redirectUri}`; }
+
+function handleAuth() {
+  const hash = window.location.hash.substring(1);
+  if (hash.includes("id_token")) {
+    const params = new URLSearchParams(hash);
+    localStorage.setItem("id_token", params.get("id_token"));
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
+  if (localStorage.getItem("id_token")) {
+    document.getElementById("loginPage").style.display = "none";
+    document.getElementById("dashboard").style.display = "block";
+    loadTasks();
+  } else {
+    document.getElementById("loginPage").style.display = "block";
+  }
+}
+
+// FIXED MESSAGE FUNCTION
+function showMessage(text) {
+  const m = document.getElementById("message");
+  m.innerText = text;
+  m.style.display = "block";
+  setTimeout(() => { m.style.display = "none"; }, 3000);
+}
+
+function toggleComplete(taskID) {
+  if (completedTasks.includes(taskID)) {
+    completedTasks = completedTasks.filter(id => id !== taskID);
+  } else {
+    completedTasks.push(taskID);
+    showMessage("Goal achieved! 🎉");
+  }
+  localStorage.setItem('completed_ids', JSON.stringify(completedTasks));
+  renderUI(); 
+}
+
+function renderUI() {
+  const tasks = window.currentTasks || [];
+  const list = document.getElementById("taskList");
+  list.innerHTML = "";
+
+  const total = tasks.length;
+  const doneCount = tasks.filter(t => completedTasks.includes(t.taskID)).length;
+  const percentage = total === 0 ? 0 : Math.round((doneCount / total) * 100);
+
+  const fill = document.getElementById("progressFill");
+  const box = document.getElementById("progressBox");
+  fill.style.width = percentage + "%";
+  document.getElementById("progressText").innerText = `${percentage}% (${doneCount}/${total})`;
+  
+  if (percentage === 100 && total > 0) {
+    box.classList.add('all-done');
+    document.getElementById("progressTitle").innerText = "🎉 All Goals Met!";
+  } else {
+    box.classList.remove('all-done');
+    document.getElementById("progressTitle").innerText = "Weekly Progress";
+  }
+
+  document.getElementById("cleanup-container").style.display = (doneCount > 0) ? "block" : "none";
+
+  tasks.forEach(task => {
+    const isDone = completedTasks.includes(task.taskID);
+    const div = document.createElement("div");
+    div.className = `task-row ${isDone ? 'completed' : ''}`;
+    div.innerHTML = `
+      <div class="checkbox-wrapper" onclick="toggleComplete('${task.taskID}')">
+        <span class="notion-check"></span>
+      </div>
+      <div class="task-content" onclick="toggleComplete('${task.taskID}')">${task.taskName}</div>
+      <div class="actions">
+        <button class="delete-btn" onclick="deleteTask('${task.taskID}')">Delete</button>
+      </div>
+    `;
+    list.appendChild(div);
+  });
+}
+
+async function loadTasks() {
+  const response = await fetch(API_URL, { headers: { "Authorization": localStorage.getItem("id_token") } });
+  const data = await response.json();
+  window.currentTasks = data.tasks || [];
+  renderUI();
+}
+
+async function addTask() {
+  const taskInput = document.getElementById("taskInput");
+  const taskName = taskInput.value;
+  if (!taskName) return;
+
+  const response = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Authorization": localStorage.getItem("id_token"), "Content-Type": "application/json" },
+    body: JSON.stringify({ taskName })
+  });
+
+  if (response.ok) { 
+    taskInput.value = ""; 
+    showMessage("✅ Task added successfully"); // Added back
+    loadTasks(); 
+  } else {
+    showMessage("❌ Error adding task");
+  }
+}
+
+async function deleteTask(taskID) {
+  const response = await fetch(`${API_URL}/${taskID}`, {
+    method: "DELETE",
+    headers: { "Authorization": localStorage.getItem("id_token") }
+  });
+  if (response.ok) { 
+    completedTasks = completedTasks.filter(id => id !== taskID);
+    localStorage.setItem('completed_ids', JSON.stringify(completedTasks));
+    showMessage("🗑️ Task deleted successfully"); // Added back
+    loadTasks(); 
+  }
+}
+
+async function clearCompleted() {
+  const toDelete = window.currentTasks.filter(t => completedTasks.includes(t.taskID));
+  if (toDelete.length === 0) return;
+  
+  showMessage(`Cleaning up workspace...`);
+  
+  for (const task of toDelete) {
+    await fetch(`${API_URL}/${task.taskID}`, {
+      method: "DELETE",
+      headers: { "Authorization": localStorage.getItem("id_token") }
+    });
+    completedTasks = completedTasks.filter(id => id !== task.taskID);
+  }
+  
+  localStorage.setItem('completed_ids', JSON.stringify(completedTasks));
+  showMessage("✨ Workspace cleared!"); // Added back
+  loadTasks();
+}
+
+handleAuth();
+</script>
+</body>
+</html>
